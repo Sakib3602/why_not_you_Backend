@@ -4,13 +4,20 @@ import Instrument from "../models/instrument.model";
 import ResponseModel from "../models/response.model";
 import { computeScore } from "../utils/scoring/Index";
 import cfiBdConfig from "../data/cfi-bd.config.json";
+import {
+  isResearchEligible,
+  optionalUserId,
+  recordConsent,
+  reportExpiryFrom,
+  storeResearchAnswers,
+} from "../utils/consent";
 
 
 
 export const submitResponse = async (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
-    const { answers, personalInfo, consentAck, consentVersion } = req.body;
+    const { answers, personalInfo, consentAck, consentVersion, researchConsent, parentGuardianName } = req.body;
 
     const instrument = await Instrument.findOne({
       instrumentSlug: slug,
@@ -29,23 +36,47 @@ export const submitResponse = async (req: Request, res: Response) => {
       });
     }
 
-    const computedResult = computeScore(instrument.scoringType, instrument.data, answers);
+    // CFI-BD is scored with the bundled config (previously re-scored on every read
+    // from stored answers; answers are no longer stored, so score once here).
+    const scoringData = slug === "cfi-bd" ? cfiBdConfig : instrument.data;
+    const computedResult = computeScore(instrument.scoringType, scoringData, answers);
 
-    // req.user আপনার auth middleware বসালে পাওয়া যাবে (JWT verify করে)।
-    // এখনো middleware না বসালে userId undefined থাকবে — guest submission হিসেবে চলবে।
-    const userId = (req as any).user?.userId;
+    // Signed-in users are linked; otherwise this is a guest submission.
+    const userId = optionalUserId(req);
+    const now = new Date();
+    const wantsResearch = !!researchConsent && isResearchEligible(String(slug), instrument.data);
 
+    // Privacy Policy §10: individual answers are not kept once the report exists.
     const response: any = await ResponseModel.create({
       instrumentSlug: String(slug),
       userId,
-      answers,
+      answers: {},
+      answersDeletedAt: now,
       personalInfo,
       computedResult,
       consentAck: !!consentAck,
       consentVersion,
+      researchConsent: wantsResearch,
       paymentStatus: instrument.price > 0 ? "pending" : "free",
-      submittedAt: new Date(),
+      submittedAt: now,
+      reportExpiresAt: reportExpiryFrom(now),
     } as any);
+
+    await recordConsent({
+      serviceType: "test",
+      serviceId: String(slug),
+      responseId: response._id,
+      userId,
+      subjectName: personalInfo?.name,
+      subjectEmail: personalInfo?.email,
+      parentGuardianName,
+      consentVersion,
+      researchConsent: wantsResearch,
+    });
+
+    if (wantsResearch) {
+      await storeResearchAnswers(String(slug), instrument.version, answers);
+    }
 
     if (response.paymentStatus === "free") {
       return res.status(201).json({
@@ -80,6 +111,14 @@ export const getResult = async (req: Request, res: Response) => {
       });
     }
 
+    if (response.reportDeletedAt) {
+      return res.status(410).json({
+        message:
+          "This report has been permanently deleted after its one-year retention period, as our Privacy Policy explains.",
+        reportDeleted: true,
+      });
+    }
+
     if (response.paymentStatus === "pending") {
       return res.status(402).json({
         message: "Payment required",
@@ -88,7 +127,9 @@ export const getResult = async (req: Request, res: Response) => {
     }
 
     let result = response.computedResult;
-    if (response.instrumentSlug === "cfi-bd") {
+    // Legacy CFI-BD records still carry answers and are re-scored; new ones do not.
+    const hasStoredAnswers = response.answers && Object.keys(response.answers).length > 0;
+    if (response.instrumentSlug === "cfi-bd" && hasStoredAnswers) {
       const instrument = await Instrument.findOne({
         instrumentSlug: "cfi-bd",
         isActive: true,
@@ -105,6 +146,7 @@ export const getResult = async (req: Request, res: Response) => {
         personalInfo: response.personalInfo,
         submittedAt: response.submittedAt,
         paymentStatus: response.paymentStatus,
+        reportExpiresAt: response.reportExpiresAt,
       },
     });
   } catch (error) {

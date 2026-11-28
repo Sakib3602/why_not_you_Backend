@@ -5,7 +5,7 @@ export type ImageQuizPaymentStatus = "free" | "pending" | "paid";
 export interface ImageQuizResultDetail {
   itemId: string;
   correctOptionId: string;
-  selected?: string;
+  selected?: string; // no longer stored for new submissions (answers are not kept)
   isCorrect: boolean;
 }
 
@@ -22,7 +22,15 @@ export interface IImageQuizResponse extends Document {
   candidateInfo?: Record<string, any>;
   computedResult?: ImageQuizComputedResult;
   paymentStatus: ImageQuizPaymentStatus;
+  consentAck: boolean;
+  consentVersion?: string;
   submittedAt?: Date;
+  // Privacy Policy §10/§19: answers are deleted once the report is generated;
+  // the report is kept for one year, then purged by utils/retention.ts.
+  researchConsent?: boolean;
+  answersDeletedAt?: Date;
+  reportExpiresAt?: Date;
+  reportDeletedAt?: Date;
 }
 
 const imageQuizResponseSchema = new Schema<IImageQuizResponse>(
@@ -32,9 +40,10 @@ const imageQuizResponseSchema = new Schema<IImageQuizResponse>(
       required: true,
     },
 
+    // Kept empty ({}) after scoring — see Privacy Policy §10.
     answers: {
       type: Schema.Types.Mixed,
-      required: true,
+      default: {},
     },
 
     candidateInfo: {
@@ -51,9 +60,23 @@ const imageQuizResponseSchema = new Schema<IImageQuizResponse>(
       default: "pending",
     },
 
+    consentAck: {
+      type: Boolean,
+      default: false,
+    },
+
+    consentVersion: {
+      type: String,
+    },
+
     submittedAt: {
       type: Date,
     },
+
+    researchConsent: { type: Boolean, default: false },
+    answersDeletedAt: { type: Date },
+    reportExpiresAt: { type: Date, index: true },
+    reportDeletedAt: { type: Date },
   },
   { timestamps: true }
 );

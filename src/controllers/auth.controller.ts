@@ -3,15 +3,24 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/user.model";
 import { generateToken } from "../utils/jwt";
+import { recordConsent } from "../utils/consent";
 
 
 export const register = async (req: Request, res: Response) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, ageConfirmed, termsAccepted, termsVersion, privacyVersion, consentVersion } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({
         message: "All fields are required",
+      });
+    }
+
+    // Terms §5: 18+ (or a parent/guardian), and acceptance of Terms & Privacy Policy
+    if (ageConfirmed !== true || termsAccepted !== true) {
+      return res.status(400).json({
+        message:
+          "Please confirm you are 18 or older (or a parent/guardian) and agree to the Terms of Service and Privacy Policy.",
       });
     }
 
@@ -30,6 +39,21 @@ export const register = async (req: Request, res: Response) => {
       email,
       password: hashedPassword,
       role: "USER",
+      ageConfirmed: true,
+      termsAcceptedAt: new Date(),
+      termsVersion: typeof termsVersion === "string" ? termsVersion.slice(0, 50) : undefined,
+      privacyVersion: typeof privacyVersion === "string" ? privacyVersion.slice(0, 50) : undefined,
+    });
+
+    await recordConsent({
+      serviceType: "account",
+      userId: user._id.toString(),
+      subjectName: name,
+      subjectEmail: email,
+      ageConfirmed: true,
+      consentVersion,
+      termsVersion,
+      privacyVersion,
     });
 
     const token = generateToken(user._id.toString(), user.role);

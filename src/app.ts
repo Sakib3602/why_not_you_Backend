@@ -6,6 +6,7 @@ import cookieParser from "cookie-parser";
 import amBatteryRoutes from "./routes/Ambattery.routes";
 import imageQuizRoutes from "./routes/imageQuiz.routes";
 import adminDashboardRoutes from "./routes/AdminDashboard.routes";
+import adminSubmissionRoutes, { bookingPublicRoutes } from "./routes/adminSubmissions.routes";
 const app = express();
 
 app.use(
@@ -30,5 +31,8 @@ app.use("/api/instruments", instrumentRoutes);
 app.use("/api/am-battery", amBatteryRoutes);
 app.use("/api/image-quiz", imageQuizRoutes);
 app.use("/api/admin/dashboard", adminDashboardRoutes);
+app.use("/api/bookings", bookingPublicRoutes);
+// After /api/admin/dashboard: this router applies isAdmin to everything under /api/admin
+app.use("/api/admin", adminSubmissionRoutes);
 
 export default app;

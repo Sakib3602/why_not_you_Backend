@@ -11,8 +11,15 @@ export interface IAmResponse extends Document {
   candidateInfo?: Record<string, any>; // name, applicantId, position, organisation, testDate ইত্যাদি
   computedResult?: Record<string, any>;
   consentAck: boolean;
+  consentVersion?: string;
   paymentStatus: AmPaymentStatus;
   submittedAt?: Date;
+  // Privacy Policy §10/§19: answers are deleted once the report is generated;
+  // the report is kept for one year, then purged by utils/retention.ts.
+  researchConsent?: boolean;
+  answersDeletedAt?: Date;
+  reportExpiresAt?: Date;
+  reportDeletedAt?: Date;
 }
 
 const amResponseSchema = new Schema<IAmResponse>(
@@ -28,9 +35,10 @@ const amResponseSchema = new Schema<IAmResponse>(
       required: true,
     },
 
+    // Kept empty ({}) after scoring — see Privacy Policy §10.
     answers: {
       type: Schema.Types.Mixed,
-      required: true,
+      default: {},
     },
 
     candidateInfo: {
@@ -46,6 +54,10 @@ const amResponseSchema = new Schema<IAmResponse>(
       default: false,
     },
 
+    consentVersion: {
+      type: String,
+    },
+
     paymentStatus: {
       type: String,
       enum: ["free", "pending", "paid"],
@@ -55,6 +67,11 @@ const amResponseSchema = new Schema<IAmResponse>(
     submittedAt: {
       type: Date,
     },
+
+    researchConsent: { type: Boolean, default: false },
+    answersDeletedAt: { type: Date },
+    reportExpiresAt: { type: Date, index: true },
+    reportDeletedAt: { type: Date },
   },
   { timestamps: true }
 );

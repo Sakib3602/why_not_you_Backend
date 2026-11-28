@@ -5,6 +5,11 @@ export interface IUser extends Document {
   email: string;
   password: string;
   role: string; 
+  // Terms §5 and Privacy §7: recorded at sign-up
+  ageConfirmed?: boolean;
+  termsAcceptedAt?: Date;
+  termsVersion?: string;
+  privacyVersion?: string;
 }
 
 const userSchema = new Schema<IUser>(
@@ -32,6 +37,11 @@ const userSchema = new Schema<IUser>(
       type: String,
       default: "USER",
     },
+
+    ageConfirmed: { type: Boolean },
+    termsAcceptedAt: { type: Date },
+    termsVersion: { type: String },
+    privacyVersion: { type: String },
   },
   {
     timestamps: true, 

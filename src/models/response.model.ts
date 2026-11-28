@@ -12,6 +12,12 @@ export interface IResponse extends Document {
   consentVersion?: string;
   paymentStatus: PaymentStatus;
   submittedAt?: Date;
+  // Privacy Policy §10/§19: answers are deleted once the report is generated;
+  // the report is kept for one year, then purged by utils/retention.ts.
+  researchConsent?: boolean;
+  answersDeletedAt?: Date;
+  reportExpiresAt?: Date;
+  reportDeletedAt?: Date;
 }
 
 const responseSchema = new Schema<IResponse>(
@@ -26,9 +32,10 @@ const responseSchema = new Schema<IResponse>(
       ref: "User", // আপনার existing User মডেলের সাথে লিংক
     },
 
+    // Kept empty ({}) after scoring — see Privacy Policy §10.
     answers: {
       type: Schema.Types.Mixed,
-      required: true,
+      default: {},
     },
 
     personalInfo: {
@@ -57,6 +64,11 @@ const responseSchema = new Schema<IResponse>(
     submittedAt: {
       type: Date,
     },
+
+    researchConsent: { type: Boolean, default: false },
+    answersDeletedAt: { type: Date },
+    reportExpiresAt: { type: Date, index: true },
+    reportDeletedAt: { type: Date },
   },
   {
     timestamps: true,

@@ -3,6 +3,7 @@ import { Request, Response } from "express";
 import cloudinary from "../config/cloudinary";
 import ImageQuiz from "../models/ImageQuiz.model";
 import ImageQuizResponse from "../models/ImageQuizResponse.model";
+import { optionalUserId, recordConsent, reportExpiryFrom } from "../utils/consent";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
@@ -272,17 +273,22 @@ export const getImageQuizForTaking = async (req: Request, res: Response) => {
 export const submitImageQuizResponse = async (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
-    const { answers, candidateInfo } = req.body;
+    const { answers, candidateInfo, consentAck, consentVersion } = req.body;
+
+    // Terms §7: consent is required before every assessment.
+    if (!consentAck) {
+      return res.status(400).json({ message: "পরীক্ষা জমা দেওয়ার আগে সম্মতি প্রয়োজন। (Consent is required before submission.)" });
+    }
 
     const quiz = await ImageQuiz.findOne({ slug, status: "published" });
     if (!quiz) return res.status(404).json({ message: "পাওয়া যায়নি।" });
 
     const details = quiz.items.map((it) => {
       const selected = answers?.[it.id];
+      // The selected option itself is not stored (Privacy Policy §10).
       return {
         itemId: it.id,
         correctOptionId: it.correctOptionId,
-        selected,
         isCorrect: selected === it.correctOptionId,
       };
     });
@@ -293,14 +299,29 @@ export const submitImageQuizResponse = async (req: Request, res: Response) => {
 
     const paymentStatus = quiz.price > 0 ? "pending" : "free";
 
+    const now = new Date();
     const response: any = await ImageQuizResponse.create({
       quizSlug: String(slug),
-      answers,
+      answers: {},
+      answersDeletedAt: now,
       candidateInfo,
       computedResult: { score, total, percentage, details },
+      consentAck: true,
+      consentVersion,
       paymentStatus,
-      submittedAt: new Date(),
+      submittedAt: now,
+      reportExpiresAt: reportExpiryFrom(now),
     } as any);
+
+    await recordConsent({
+      serviceType: "iq",
+      serviceId: String(slug),
+      responseId: response._id,
+      userId: optionalUserId(req),
+      subjectName: candidateInfo?.name,
+      subjectEmail: candidateInfo?.email,
+      consentVersion,
+    });
 
     res.status(201).json({
       responseId: response._id,
@@ -315,6 +336,13 @@ export const getImageQuizResult = async (req: Request, res: Response) => {
   try {
     const response = await ImageQuizResponse.findById(req.params.responseId);
     if (!response) return res.status(404).json({ message: "পাওয়া যায়নি।" });
+
+    if (response.reportDeletedAt) {
+      return res.status(410).json({
+        message: "এক বছরের সংরক্ষণকাল শেষ হওয়ায় এই প্রতিবেদনটি স্থায়ীভাবে মুছে ফেলা হয়েছে। (This report was deleted after its one-year retention period.)",
+        reportDeleted: true,
+      });
+    }
 
     if (response.paymentStatus === "pending") {
       return res.json({ paymentRequired: true, responseId: response._id });

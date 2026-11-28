@@ -2,13 +2,14 @@ import { Request, Response } from "express";
 import AmBattery from "../models/Ambattery.model ";
 import { computeAmBatteryScore } from "../utils/scoring/Ambatteryscoring";
 import AmResponse from "../models/Amresponse.model";
+import { optionalUserId, recordConsent, reportExpiryFrom } from "../utils/consent";
 
 
 
 export const submitAmResponse = async (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
-    const { assignedForm, answers, candidateInfo, consentAck } = req.body;
+    const { assignedForm, answers, candidateInfo, consentAck, consentVersion } = req.body;
 
     if (!assignedForm || !answers) {
       return res.status(400).json({ message: "assignedForm ও answers আবশ্যক" });
@@ -17,22 +18,38 @@ export const submitAmResponse = async (req: Request, res: Response) => {
     const battery = await AmBattery.findOne({ slug, status: "published" });
     if (!battery) return res.status(404).json({ message: "Battery not found" });
 
-    if (battery.config.consent?.required && !consentAck) {
+    // Terms §7 / Privacy §11: candidate consent is required for every assessment.
+    if (!consentAck) {
       return res.status(400).json({ message: "Consent is required before submission" });
     }
 
     const computedResult = computeAmBatteryScore(battery.config, answers, assignedForm);
 
+    const now = new Date();
+    // Privacy Policy §11: the candidate's individual answers are deleted after scoring.
     const response: any = await AmResponse.create({
       batterySlug: String(slug),
       assignedForm,
-      answers,
+      answers: {},
+      answersDeletedAt: now,
       candidateInfo,
       computedResult,
       consentAck: !!consentAck,
+      consentVersion,
       paymentStatus: battery.price > 0 ? "pending" : "free",
-      submittedAt: new Date(),
+      submittedAt: now,
+      reportExpiresAt: reportExpiryFrom(now),
     } as any);
+
+    await recordConsent({
+      serviceType: "selection",
+      serviceId: String(slug),
+      responseId: response._id,
+      userId: optionalUserId(req),
+      subjectName: candidateInfo?.name,
+      subjectEmail: candidateInfo?.email,
+      consentVersion,
+    });
 
     if (response.paymentStatus === "free") {
       return res.status(201).json({
@@ -62,6 +79,14 @@ export const getAmResult = async (req: Request, res: Response) => {
 
     const response = await AmResponse.findById(id);
     if (!response) return res.status(404).json({ message: "Response not found" });
+
+    if (response.reportDeletedAt) {
+      return res.status(410).json({
+        message:
+          "This report has been permanently deleted after its one-year retention period, as our Privacy Policy explains.",
+        reportDeleted: true,
+      });
+    }
 
     if (response.paymentStatus === "pending") {
       return res.status(402).json({
