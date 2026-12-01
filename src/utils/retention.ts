@@ -3,6 +3,7 @@ import ResponseModel from "../models/response.model";
 import AmResponse from "../models/Amresponse.model";
 import ImageQuizResponse from "../models/ImageQuizResponse.model";
 import { REPORT_RETENTION_MS } from "./consent";
+import { purgeExpiredReportImages } from "./reportMailer";
 
 /**
  * Privacy Policy §19: reports are deleted one year after generation, while
@@ -55,7 +56,10 @@ export async function purgeExpiredReports() {
 
 /** Runs once at start-up and then every 24 hours. */
 export function startRetentionJob(intervalMs = 24 * 60 * 60 * 1000) {
-  const run = () => purgeExpiredReports().catch((err) => console.error("[retention] purge failed:", err));
+  const run = () => {
+    purgeExpiredReports().catch((err) => console.error("[retention] purge failed:", err));
+    purgeExpiredReportImages().catch((err) => console.error("[retention] report image purge failed:", err));
+  };
   run();
   const timer = setInterval(run, intervalMs);
   timer.unref?.();

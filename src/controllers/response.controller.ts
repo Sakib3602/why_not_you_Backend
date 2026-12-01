@@ -11,6 +11,7 @@ import {
   reportExpiryFrom,
   storeResearchAnswers,
 } from "../utils/consent";
+import { queueReportEmail } from "../utils/reportMailer";
 
 
 
@@ -79,6 +80,14 @@ export const submitResponse = async (req: Request, res: Response) => {
     }
 
     if (response.paymentStatus === "free") {
+      // Email the same report the candidate sees, as a PDF (Brevo).
+      queueReportEmail({
+        to: personalInfo?.email,
+        name: personalInfo?.name,
+        reportTitle: instrument.instrumentName?.en || instrument.instrumentName?.bn || String(slug),
+        reportPath: `/tests/${slug}/result/${response._id}`,
+      });
+
       return res.status(201).json({
         message: "Submitted successfully",
         responseId: response._id,

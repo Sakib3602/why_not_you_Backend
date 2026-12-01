@@ -3,6 +3,7 @@ import AmBattery from "../models/Ambattery.model ";
 import { computeAmBatteryScore } from "../utils/scoring/Ambatteryscoring";
 import AmResponse from "../models/Amresponse.model";
 import { optionalUserId, recordConsent, reportExpiryFrom } from "../utils/consent";
+import { queueReportEmail } from "../utils/reportMailer";
 
 
 
@@ -52,6 +53,13 @@ export const submitAmResponse = async (req: Request, res: Response) => {
     });
 
     if (response.paymentStatus === "free") {
+      queueReportEmail({
+        to: candidateInfo?.email,
+        name: candidateInfo?.name,
+        reportTitle: battery.name?.en || battery.name?.bn || String(slug),
+        reportPath: `/selection/${slug}/result/${response._id}`,
+      });
+
       return res.status(201).json({
         message: "Submitted successfully",
         responseId: response._id,

@@ -5,6 +5,7 @@ import ImageQuizResponse from "../models/ImageQuizResponse.model";
 import ImageQuiz from "../models/ImageQuiz.model";
 import Booking, { BookingStatus } from "../models/booking.model";
 import { optionalUserId, recordConsent, REPORT_RETENTION_MS } from "../utils/consent";
+import { queueReportEmail } from "../utils/reportMailer";
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                              */
@@ -87,10 +88,20 @@ export const updateSelectionPayment = async (req: Request, res: Response) => {
   if (!PAYMENT_STATUSES.includes(paymentStatus)) {
     return res.status(400).json({ success: false, message: "Invalid payment status" });
   }
-  const updated = await AmResponse.findByIdAndUpdate(req.params.id, { paymentStatus }, { returnDocument: "after" })
+  const before: any = await AmResponse.findById(req.params.id).select("paymentStatus").lean();
+  const updated: any = await AmResponse.findByIdAndUpdate(req.params.id, { paymentStatus }, { returnDocument: "after" })
     .select("-answers")
     .lean();
   if (!updated) return res.status(404).json({ success: false, message: "Submission not found" });
+  // Report just unlocked by payment: email it to the candidate.
+  if (paymentStatus === "paid" && before?.paymentStatus === "pending" && !updated.reportDeletedAt) {
+    queueReportEmail({
+      to: updated.candidateInfo?.email,
+      name: updated.candidateInfo?.name,
+      reportTitle: updated.batterySlug,
+      reportPath: `/selection/${updated.batterySlug}/result/${updated._id}`,
+    });
+  }
   return res.json({ success: true, response: updated });
 };
 
@@ -157,10 +168,20 @@ export const updateIntelligencePayment = async (req: Request, res: Response) => 
   if (!PAYMENT_STATUSES.includes(paymentStatus)) {
     return res.status(400).json({ success: false, message: "Invalid payment status" });
   }
-  const updated = await ImageQuizResponse.findByIdAndUpdate(req.params.id, { paymentStatus }, { returnDocument: "after" })
+  const before: any = await ImageQuizResponse.findById(req.params.id).select("paymentStatus").lean();
+  const updated: any = await ImageQuizResponse.findByIdAndUpdate(req.params.id, { paymentStatus }, { returnDocument: "after" })
     .select("-answers")
     .lean();
   if (!updated) return res.status(404).json({ success: false, message: "Submission not found" });
+  // Report just unlocked by payment: email it to the candidate.
+  if (paymentStatus === "paid" && before?.paymentStatus === "pending" && !updated.reportDeletedAt) {
+    queueReportEmail({
+      to: updated.candidateInfo?.email,
+      name: updated.candidateInfo?.name,
+      reportTitle: updated.quizSlug,
+      reportPath: `/image-quiz/${updated.quizSlug}/result/${updated._id}`,
+    });
+  }
   return res.json({ success: true, response: updated });
 };
 

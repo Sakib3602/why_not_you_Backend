@@ -4,6 +4,7 @@ import cloudinary from "../config/cloudinary";
 import ImageQuiz from "../models/ImageQuiz.model";
 import ImageQuizResponse from "../models/ImageQuizResponse.model";
 import { optionalUserId, recordConsent, reportExpiryFrom } from "../utils/consent";
+import { queueReportEmail } from "../utils/reportMailer";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
@@ -322,6 +323,15 @@ export const submitImageQuizResponse = async (req: Request, res: Response) => {
       subjectEmail: candidateInfo?.email,
       consentVersion,
     });
+
+    if (paymentStatus === "free") {
+      queueReportEmail({
+        to: candidateInfo?.email,
+        name: candidateInfo?.name,
+        reportTitle: quiz.name?.en || quiz.name?.bn || String(slug),
+        reportPath: `/image-quiz/${slug}/result/${response._id}`,
+      });
+    }
 
     res.status(201).json({
       responseId: response._id,
