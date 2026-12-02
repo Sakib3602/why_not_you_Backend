@@ -126,7 +126,7 @@ export const listAmBatteriesAdmin = async (req: Request, res: Response) => {
   try {
     const batteries = await AmBattery.find(
       {},
-      { slug: 1, name: 1, price: 1, status: 1, version: 1, updatedAt: 1 }
+      { slug: 1, name: 1, price: 1, status: 1, version: 1, updatedAt: 1, coverImage: 1 }
     );
     return res.status(200).json({ batteries });
   } catch (error) {

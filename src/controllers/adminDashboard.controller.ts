@@ -234,9 +234,10 @@ export const getAdminInstruments = async (req: Request, res: Response) => {
 export const updateInstrumentAdmin = async (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
-    const { price, isActive } = req.body;
+    const { price, isActive, coverImage } = req.body;
 
     const updateFields: Record<string, any> = {};
+    if (typeof coverImage === "string") updateFields.coverImage = coverImage.trim();
     if (price !== undefined) updateFields.price = Number(price);
     if (isActive !== undefined) updateFields.isActive = Boolean(isActive);
 

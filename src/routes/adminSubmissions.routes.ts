@@ -1,4 +1,5 @@
-import { Router } from "express";
+import { Router, Request, Response, NextFunction } from "express";
+import coverUpload from "../middleware/coverUpload.middleware";
 import { isAdmin } from "../middleware/auth.middleware";
 import {
   listSelectionResponses,
@@ -26,6 +27,24 @@ router.use(isAdmin);
 
 router.get("/overview", getAdminOverview);
 router.get("/email-check", emailCheck);
+
+/** POST /api/admin/uploads/cover (multipart "image") → { url } of the uploaded Cloudinary image */
+router.post(
+  "/uploads/cover",
+  (req: Request, res: Response, next: NextFunction) =>
+    coverUpload.single("image")(req, res, (err: any) => {
+      if (err) {
+        const msg = err.code === "LIMIT_FILE_SIZE" ? "Image is larger than 8 MB." : err.message || "Upload failed.";
+        return res.status(400).json({ success: false, message: msg });
+      }
+      next();
+    }),
+  (req: Request, res: Response) => {
+    const file = (req as any).file;
+    if (!file?.path) return res.status(400).json({ success: false, message: "Choose a JPG, PNG or WebP image." });
+    return res.json({ success: true, url: file.path });
+  }
+);
 
 router.get("/selection/responses", listSelectionResponses);
 router.get("/selection/responses/:id", getSelectionResponse);
