@@ -24,6 +24,8 @@ export interface IPayment extends Document {
   status: PaymentState;
   customer: { name: string; email: string; phone: string };
   userId?: string;
+  /** Site the buyer started from (allow-listed); they are sent back there after paying. */
+  returnOrigin?: string;
 
   sessionKey?: string;
   valId?: string;
@@ -60,6 +62,7 @@ const paymentSchema = new Schema<IPayment>(
       phone: { type: String, default: "" },
     },
     userId: { type: String },
+    returnOrigin: { type: String },
 
     sessionKey: String,
     valId: String,

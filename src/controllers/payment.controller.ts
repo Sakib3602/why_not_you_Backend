@@ -16,9 +16,33 @@ const PHONE_RX = /^\+?[0-9][0-9\s-]{6,18}$/;
 const backendUrl = () => (process.env.BACKEND_URL || `http://localhost:${process.env.PORT || 5000}`).replace(/\/$/, "");
 const frontendUrl = () => (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "");
 
-/** Where the browser lands after the gateway: the frontend reads ?tran_id and asks /status with its token. */
-const returnTo = (tranId: string, outcome: "paid" | "failed" | "cancelled") =>
-  `${frontendUrl()}/payment/complete?tran_id=${encodeURIComponent(tranId)}&outcome=${outcome}`;
+/** Sites a buyer may be sent back to. Anything else falls back to FRONTEND_URL (no open redirect). */
+const allowedOrigins = () =>
+  new Set(
+    [frontendUrl(), "https://whynotyoupsy.com", "https://www.whynotyoupsy.com", "http://localhost:5173"].map((o) =>
+      o.replace(/\/$/, "").toLowerCase()
+    )
+  );
+
+function allowedOrigin(origin: unknown): string | undefined {
+  if (typeof origin !== "string" || !origin) return undefined;
+  const o = origin.replace(/\/$/, "").toLowerCase();
+  return allowedOrigins().has(o) ? o : undefined;
+}
+
+/**
+ * Where the browser lands after the gateway: the site the buyer started from
+ * (saved at init), else FRONTEND_URL. The frontend reads ?tran_id and asks /status with its token.
+ */
+async function returnTo(tranId: string, outcome: "paid" | "failed" | "cancelled") {
+  let base = frontendUrl();
+  if (tranId) {
+    const p = await Payment.findOne({ tranId }).select("returnOrigin").lean().catch(() => null);
+    const saved = allowedOrigin((p as any)?.returnOrigin);
+    if (saved) base = saved;
+  }
+  return `${base}/payment/complete?tran_id=${encodeURIComponent(tranId)}&outcome=${outcome}`;
+}
 
 /**
  * POST /api/payments/init
@@ -55,6 +79,7 @@ export const initPayment = async (req: Request, res: Response) => {
       status: "initiated",
       customer: { name, email, phone },
       userId: optionalUserId(req),
+      returnOrigin: allowedOrigin(req.headers.origin),
     });
 
     const api = `${backendUrl()}/api/payments`;
@@ -94,12 +119,12 @@ export const paymentSuccess = async (req: Request, res: Response) => {
   const body = req.body || {};
   const tranId = String(body.tran_id || body.value_a || "");
   try {
-    if (!body.val_id) return res.redirect(303, returnTo(tranId, "failed"));
+    if (!body.val_id) return res.redirect(303, await returnTo(tranId, "failed"));
     const { ok } = await confirmWithGateway(String(body.val_id), tranId);
-    return res.redirect(303, returnTo(tranId, ok ? "paid" : "failed"));
+    return res.redirect(303, await returnTo(tranId, ok ? "paid" : "failed"));
   } catch (err) {
     console.error("Payment success callback error:", err);
-    return res.redirect(303, returnTo(tranId, "failed"));
+    return res.redirect(303, await returnTo(tranId, "failed"));
   }
 };
 
@@ -111,13 +136,13 @@ async function closeUnpaid(tranId: string, status: "failed" | "cancelled", reaso
 export const paymentFail = async (req: Request, res: Response) => {
   const tranId = String(req.body?.tran_id || req.body?.value_a || "");
   await closeUnpaid(tranId, "failed", req.body?.error || req.body?.status).catch(() => {});
-  return res.redirect(303, returnTo(tranId, "failed"));
+  return res.redirect(303, await returnTo(tranId, "failed"));
 };
 
 export const paymentCancel = async (req: Request, res: Response) => {
   const tranId = String(req.body?.tran_id || req.body?.value_a || "");
   await closeUnpaid(tranId, "cancelled").catch(() => {});
-  return res.redirect(303, returnTo(tranId, "cancelled"));
+  return res.redirect(303, await returnTo(tranId, "cancelled"));
 };
 
 /** IPN: server-to-server notice. Never trusted on its own; always re-validated with the gateway. */
