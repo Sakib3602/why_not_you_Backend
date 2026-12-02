@@ -12,6 +12,7 @@ import {
   updateBooking,
   deleteBooking,
   getAdminOverview,
+  emailCheck,
 } from "../controllers/adminSubmissions.controller";
 import { getPaymentSummary, listPayments } from "../controllers/adminPayments.controller";
 
@@ -24,6 +25,7 @@ const router = Router();
 router.use(isAdmin);
 
 router.get("/overview", getAdminOverview);
+router.get("/email-check", emailCheck);
 
 router.get("/selection/responses", listSelectionResponses);
 router.get("/selection/responses/:id", getSelectionResponse);

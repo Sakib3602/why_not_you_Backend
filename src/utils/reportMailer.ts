@@ -131,9 +131,16 @@ function buildEmailHtml(name: string | undefined, reportTitle: string, reportUrl
         This report is confidential and is not a medical diagnosis.
       </p>
     </div>
-    <div style="background:#ffffff;border:1px solid #EAEFF0;">
+    ${
+      imageUrls.length
+        ? `<div style="background:#ffffff;border:1px solid #EAEFF0;">
 ${images}
-    </div>
+    </div>`
+        : `<div style="background:#ffffff;border:1px solid #EAEFF0;padding:28px 20px;text-align:center;">
+      <p style="margin:0 0 18px;line-height:1.6;">Your report is ready. Open it with the button below.<br/>আপনার রিপোর্ট প্রস্তুত। নিচের বাটনে চাপ দিয়ে দেখুন।</p>
+      <a href="${reportUrl}" style="display:inline-block;background:#2C3338;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 26px;border-radius:4px;">View your report</a>
+    </div>`
+    }
     <p style="line-height:1.6;margin:20px 4px 0;font-size:13px;">Warm regards,<br/>${sender}</p>
   </div>
 </body></html>`;
@@ -156,8 +163,15 @@ export async function sendReportEmail({ to, name, reportTitle, reportPath }: Rep
   const senderEmail = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !senderEmail) throw new Error("Brevo is not configured (BREVO_API_KEY / BREVO_SENDER_EMAIL)");
 
-  const slices = await renderReportImages(reportPath);
-  const imageUrls = await uploadSlices(slices);
+  // The report pictures need Chrome (puppeteer) and Cloudinary. If either fails on the
+  // server, still send the email, with a link to the report instead of the pictures.
+  let imageUrls: string[] = [];
+  try {
+    const slices = await renderReportImages(reportPath);
+    imageUrls = await uploadSlices(slices);
+  } catch (err: any) {
+    console.error(`[report-mail] report pictures failed for ${reportPath}, sending a link-only email:`, err?.message || err);
+  }
 
   await axios.post(
     "https://api.brevo.com/v3/smtp/email",
@@ -214,4 +228,99 @@ export async function purgeExpiredReportImages() {
     } as any);
   }
   if (expired.length) console.log(`[retention] Deleted ${expired.length} expired emailed report images`);
+}
+
+/**
+ * Admin diagnostics: checks each step the report email depends on and,
+ * when `to` is given, sends a small test email through Brevo.
+ */
+export async function checkEmailSetup(to?: string) {
+  const env = {
+    FRONTEND_URL: process.env.FRONTEND_URL || "(not set: using http://localhost:5173)",
+    frontendIsLocalhost: /localhost|127\.0\.0\.1/.test(frontendBase()),
+    BREVO_API_KEY: !!process.env.BREVO_API_KEY,
+    BREVO_SENDER_EMAIL: process.env.BREVO_SENDER_EMAIL || null,
+    CLOUDINARY: !!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET),
+    PUPPETEER_EXECUTABLE_PATH: process.env.PUPPETEER_EXECUTABLE_PATH || null,
+  };
+
+  // A send-only key may not read the account ("permission_denied"); that is fine, and the
+  // real proof is the optional test email. Invalid keys and blocked IPs are the problems.
+  const brevo: { ok: boolean; account?: string; note?: string; error?: any } = { ok: false };
+  if (process.env.BREVO_API_KEY) {
+    try {
+      const { data } = await axios.get("https://api.brevo.com/v3/account", {
+        headers: { "api-key": process.env.BREVO_API_KEY, accept: "application/json" },
+        timeout: 15_000,
+      });
+      brevo.ok = true;
+      brevo.account = data?.email;
+    } catch (err: any) {
+      const data = err?.response?.data;
+      if (data?.code === "permission_denied") {
+        brevo.ok = true;
+        brevo.note = "Send-only API key: account details cannot be read. Add ?to=<your email> to send a test email.";
+      } else brevo.error = data || err?.message;
+    }
+  } else brevo.error = "BREVO_API_KEY is not set";
+
+  const chrome: { ok: boolean; version?: string; error?: string } = { ok: false };
+  try {
+    const b = await getBrowser();
+    chrome.ok = true;
+    chrome.version = await b.version();
+  } catch (err: any) {
+    chrome.error = err?.message || String(err);
+  }
+
+  const reportPage: { ok: boolean; status?: number; error?: string } = { ok: false };
+  try {
+    const r = await axios.get(frontendBase(), { timeout: 15_000, validateStatus: () => true });
+    reportPage.status = r.status;
+    reportPage.ok = r.status < 400;
+  } catch (err: any) {
+    reportPage.error = err?.message || String(err);
+  }
+
+  let testEmail: { sent: boolean; to?: string; error?: any } | undefined;
+  if (to) {
+    testEmail = { sent: false, to };
+    if (!EMAIL_RX.test(to)) testEmail.error = "Invalid email";
+    else if (!process.env.BREVO_API_KEY || !process.env.BREVO_SENDER_EMAIL) testEmail.error = "Brevo is not configured";
+    else {
+      try {
+        await axios.post(
+          "https://api.brevo.com/v3/smtp/email",
+          {
+            sender: { email: process.env.BREVO_SENDER_EMAIL, name: process.env.BREVO_SENDER_NAME || "Why Not You" },
+            to: [{ email: to }],
+            subject: "Test email – Why Not You",
+            htmlContent: "<p>This is a test email from the Why Not You server. Report emails are working.</p>",
+          },
+          { headers: { "api-key": process.env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" }, timeout: 30_000 }
+        );
+        testEmail.sent = true;
+      } catch (err: any) {
+        testEmail.error = err?.response?.data || err?.message;
+      }
+    }
+  }
+
+  const problems: string[] = [];
+  if (env.frontendIsLocalhost) problems.push("FRONTEND_URL points to localhost: set FRONTEND_URL=https://whynotyoupsy.com and restart.");
+  if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) problems.push("BREVO_API_KEY / BREVO_SENDER_EMAIL missing in the server env.");
+  if (env.BREVO_API_KEY && !brevo.ok) {
+    const msg = JSON.stringify(brevo.error || "");
+    problems.push(
+      /ip/i.test(msg)
+        ? "Brevo is blocking this server's IP: Brevo → Security → Authorised IPs → allow the server IP."
+        : `Brevo rejected the API key: ${msg}`
+    );
+  }
+  if (!chrome.ok) problems.push("Chrome (puppeteer) cannot start on this server: emails go out without the report pictures (link only). Install Chrome for puppeteer.");
+  if (!env.CLOUDINARY) problems.push("Cloudinary env missing: emails go out without the report pictures.");
+  if (!reportPage.ok) problems.push(`The site at FRONTEND_URL is not reachable from the server (${reportPage.error || reportPage.status}).`);
+  if (testEmail && !testEmail.sent) problems.push(`Test email failed: ${JSON.stringify(testEmail.error)}`);
+
+  return { ok: problems.length === 0, problems, env, brevo, chrome, reportPage, testEmail };
 }

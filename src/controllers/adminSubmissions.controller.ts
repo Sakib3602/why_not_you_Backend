@@ -5,7 +5,7 @@ import ImageQuizResponse from "../models/ImageQuizResponse.model";
 import ImageQuiz from "../models/ImageQuiz.model";
 import Booking, { BookingStatus } from "../models/booking.model";
 import { optionalUserId, recordConsent, REPORT_RETENTION_MS } from "../utils/consent";
-import { queueReportEmail } from "../utils/reportMailer";
+import { checkEmailSetup, queueReportEmail } from "../utils/reportMailer";
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                              */
@@ -324,5 +324,15 @@ export const getAdminOverview = async (_req: Request, res: Response) => {
   } catch (err) {
     console.error("Admin overview error:", err);
     return res.status(500).json({ success: false, message: "Failed to load overview" });
+  }
+};
+
+/** GET /api/admin/email-check?to= — why report emails are (not) going out, step by step. */
+export const emailCheck = async (req: Request, res: Response) => {
+  try {
+    const to = typeof req.query.to === "string" ? req.query.to.trim() : undefined;
+    return res.json({ success: true, ...(await checkEmailSetup(to || undefined)) });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err?.message || "Email check failed" });
   }
 };

@@ -15,6 +15,9 @@ function warnOnLocalUrls() {
     if (!v) console.warn(`⚠ ${key} is not set. Payment redirects and report links will use localhost.`);
     else if (live && /localhost|127\.0\.0\.1/.test(v)) console.warn(`⚠ ${key}=${v} points to localhost on a live server.`);
   }
+  if (!process.env.BREVO_API_KEY || !process.env.BREVO_SENDER_EMAIL) {
+    console.warn("⚠ BREVO_API_KEY / BREVO_SENDER_EMAIL not set: report emails will not be sent.");
+  }
 }
 
 const startServer = async () => {
