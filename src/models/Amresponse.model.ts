@@ -13,6 +13,7 @@ export interface IAmResponse extends Document {
   consentAck: boolean;
   consentVersion?: string;
   paymentStatus: AmPaymentStatus;
+  paymentTranId?: string;
   submittedAt?: Date;
   // Privacy Policy §10/§19: answers are deleted once the report is generated;
   // the report is kept for one year, then purged by utils/retention.ts.
@@ -63,6 +64,8 @@ const amResponseSchema = new Schema<IAmResponse>(
       enum: ["free", "pending", "paid"],
       default: "pending",
     },
+    // SSLCOMMERZ transaction that paid for this submission (see payment.model.ts)
+    paymentTranId: { type: String, index: true },
 
     submittedAt: {
       type: Date,

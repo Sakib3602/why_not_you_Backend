@@ -8,6 +8,7 @@ import imageQuizRoutes from "./routes/imageQuiz.routes";
 import comingSoonRoutes from "./routes/comingSoon.routes";
 import adminDashboardRoutes from "./routes/AdminDashboard.routes";
 import adminSubmissionRoutes, { bookingPublicRoutes } from "./routes/adminSubmissions.routes";
+import paymentRoutes from "./routes/payment.routes";
 const app = express();
 
 app.use(
@@ -34,6 +35,7 @@ app.use("/api/image-quiz", imageQuizRoutes);
 app.use("/api/coming-soon", comingSoonRoutes);
 app.use("/api/admin/dashboard", adminDashboardRoutes);
 app.use("/api/bookings", bookingPublicRoutes);
+app.use("/api/payments", paymentRoutes);
 // After /api/admin/dashboard: this router applies isAdmin to everything under /api/admin
 app.use("/api/admin", adminSubmissionRoutes);
 

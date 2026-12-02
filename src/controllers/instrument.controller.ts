@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { findUsablePayment, proofFrom } from "../utils/payments";
 
 import Instrument from "../models/instrument.model";
 
@@ -90,8 +91,19 @@ export const getQuizConfig = async (req: Request, res: Response) => {
       });
     }
 
+    // Paid test: the questions are sent only with a paid, unused payment.
+    if ((Number(instrument.price) || 0) > 0) {
+      const paid = await findUsablePayment("test", String(slug), proofFrom(req));
+      if (!paid) {
+        const plain: any = instrument.toObject();
+        plain.data = stripQuestions(plain.data);
+        return res.status(200).json({ instrument: plain, locked: true });
+      }
+    }
+
     return res.status(200).json({
       instrument,
+      locked: false,
     });
   } catch (error) {
     return res.status(500).json({
@@ -99,6 +111,23 @@ export const getQuizConfig = async (req: Request, res: Response) => {
     });
   }
 };
+
+/** Copy of an instrument config with every question list emptied (intake info stays). */
+function stripQuestions(data: any) {
+  if (!data || typeof data !== "object") return data;
+  const d = JSON.parse(JSON.stringify(data));
+  const empty = (v: any) => (Array.isArray(v) ? [] : v);
+  if (Array.isArray(d.items)) d.items = [];
+  else if (d.items && typeof d.items === "object") {
+    for (const k of Object.keys(d.items)) d.items[k] = empty(d.items[k]);
+  }
+  if (d.forms && typeof d.forms === "object") {
+    for (const k of Object.keys(d.forms)) if (d.forms[k]?.items) d.forms[k].items = [];
+  }
+  if (d.careModule?.items) d.careModule.items = [];
+  if (Array.isArray(d.presentationOrder)) d.presentationOrder = [];
+  return d;
+}
 
 /* ================= ADMIN ================= */
 

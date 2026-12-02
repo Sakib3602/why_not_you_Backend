@@ -48,7 +48,7 @@ export const listSelectionResponses = async (req: Request, res: Response) => {
 
     const [rows, total, batteries] = await Promise.all([
       AmResponse.find(query)
-        .select("batterySlug assignedForm candidateInfo paymentStatus consentAck submittedAt createdAt reportExpiresAt reportDeletedAt computedResult.fitStatement computedResult.needsManualReview computedResult.convergenceFlag")
+        .select("batterySlug assignedForm candidateInfo paymentStatus consentAck submittedAt createdAt reportExpiresAt reportDeletedAt paymentTranId computedResult.fitStatement computedResult.needsManualReview computedResult.convergenceFlag")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -128,7 +128,7 @@ export const listIntelligenceResponses = async (req: Request, res: Response) => 
 
     const [rows, total, quizzes] = await Promise.all([
       ImageQuizResponse.find(query)
-        .select("quizSlug candidateInfo paymentStatus consentAck submittedAt createdAt reportExpiresAt reportDeletedAt computedResult.score computedResult.total computedResult.percentage")
+        .select("quizSlug candidateInfo paymentStatus consentAck submittedAt createdAt reportExpiresAt reportDeletedAt paymentTranId computedResult.score computedResult.total computedResult.percentage")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)

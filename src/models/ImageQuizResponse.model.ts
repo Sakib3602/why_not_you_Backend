@@ -22,6 +22,7 @@ export interface IImageQuizResponse extends Document {
   candidateInfo?: Record<string, any>;
   computedResult?: ImageQuizComputedResult;
   paymentStatus: ImageQuizPaymentStatus;
+  paymentTranId?: string;
   consentAck: boolean;
   consentVersion?: string;
   submittedAt?: Date;
@@ -59,6 +60,8 @@ const imageQuizResponseSchema = new Schema<IImageQuizResponse>(
       enum: ["free", "pending", "paid"],
       default: "pending",
     },
+    // SSLCOMMERZ transaction that paid for this submission (see payment.model.ts)
+    paymentTranId: { type: String, index: true },
 
     consentAck: {
       type: Boolean,

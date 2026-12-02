@@ -4,18 +4,7 @@ import puppeteer, { Browser } from "puppeteer";
 import cloudinary from "../config/cloudinary";
 import { REPORT_RETENTION_MS } from "./consent";
 
-/**
- * Renders the candidate's report page from the frontend exactly as it prints,
- * turns it into images and emails it in the HTML body via Brevo (no attachment).
- *
- * Email clients (Gmail, Outlook) drop Tailwind CSS and SVG charts, so the report
- * is sent as images to keep it identical to the site. The images are stored in
- * Cloudinary as "authenticated" assets (only reachable through signed URLs) and
- * deleted with the report after the one-year retention period.
- *
- * Env: BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, FRONTEND_URL,
- *      CLOUDINARY_*; optional PUPPETEER_EXECUTABLE_PATH
- */
+
 
 const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const IMAGE_FOLDER = "report-emails";
@@ -67,14 +56,12 @@ export async function renderReportImages(reportPath: string): Promise<Buffer[]> 
       Math.ceil(Math.max(document.documentElement.scrollHeight, document.body.scrollHeight))
     );
 
-    // Scroll one viewport at a time and capture what is visible. (Capturing
-    // beyond the viewport makes Chrome resize it, which re-lays out the report.)
+
     const slices: Buffer[] = [];
     for (let y = 0; y < height; y += SLICE_HEIGHT) {
       await page.evaluate((top) => window.scrollTo(0, top), y);
       await new Promise((r) => setTimeout(r, 150));
-      // Clip is in document coordinates; the last scroll is clamped at the
-      // bottom, and the clip keeps only the part not captured yet.
+
       const shot = await page.screenshot({
         type: "jpeg",
         quality: 85,

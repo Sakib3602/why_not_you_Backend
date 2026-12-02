@@ -4,6 +4,7 @@ import { computeAmBatteryScore } from "../utils/scoring/Ambatteryscoring";
 import AmResponse from "../models/Amresponse.model";
 import { optionalUserId, recordConsent, reportExpiryFrom } from "../utils/consent";
 import { queueReportEmail } from "../utils/reportMailer";
+import { consumePayment, findUsablePayment, proofFrom } from "../utils/payments";
 
 
 
@@ -24,6 +25,12 @@ export const submitAmResponse = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Consent is required before submission" });
     }
 
+    const isPaid = (Number(battery.price) || 0) > 0;
+    const payment = isPaid ? await findUsablePayment("selection", String(slug), proofFrom(req)) : null;
+    if (isPaid && !payment) {
+      return res.status(402).json({ message: "Payment required before taking this assessment", paymentRequired: true });
+    }
+
     const computedResult = computeAmBatteryScore(battery.config, answers, assignedForm);
 
     const now = new Date();
@@ -37,10 +44,13 @@ export const submitAmResponse = async (req: Request, res: Response) => {
       computedResult,
       consentAck: !!consentAck,
       consentVersion,
-      paymentStatus: battery.price > 0 ? "pending" : "free",
+      paymentStatus: isPaid ? "paid" : "free",
+      paymentTranId: payment?.tranId,
       submittedAt: now,
       reportExpiresAt: reportExpiryFrom(now),
     } as any);
+
+    if (payment) await consumePayment(payment, response._id);
 
     await recordConsent({
       serviceType: "selection",
@@ -52,7 +62,7 @@ export const submitAmResponse = async (req: Request, res: Response) => {
       consentVersion,
     });
 
-    if (response.paymentStatus === "free") {
+    if (response.paymentStatus !== "pending") {
       queueReportEmail({
         to: candidateInfo?.email,
         name: candidateInfo?.name,

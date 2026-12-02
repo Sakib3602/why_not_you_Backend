@@ -11,6 +11,7 @@ export interface IResponse extends Document {
   consentAck: boolean;
   consentVersion?: string;
   paymentStatus: PaymentStatus;
+  paymentTranId?: string;
   submittedAt?: Date;
   // Privacy Policy §10/§19: answers are deleted once the report is generated;
   // the report is kept for one year, then purged by utils/retention.ts.
@@ -60,6 +61,8 @@ const responseSchema = new Schema<IResponse>(
       enum: ["free", "pending", "paid"],
       default: "pending",
     },
+    // SSLCOMMERZ transaction that paid for this submission (see payment.model.ts)
+    paymentTranId: { type: String, index: true },
 
     submittedAt: {
       type: Date,

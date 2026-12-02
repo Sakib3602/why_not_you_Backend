@@ -12,6 +12,7 @@ import {
   storeResearchAnswers,
 } from "../utils/consent";
 import { queueReportEmail } from "../utils/reportMailer";
+import { consumePayment, findUsablePayment, proofFrom } from "../utils/payments";
 
 
 
@@ -37,6 +38,13 @@ export const submitResponse = async (req: Request, res: Response) => {
       });
     }
 
+    // Paid test: only a paid, unused SSLCOMMERZ payment for this test may submit.
+    const isPaid = (Number(instrument.price) || 0) > 0;
+    const payment = isPaid ? await findUsablePayment("test", String(slug), proofFrom(req)) : null;
+    if (isPaid && !payment) {
+      return res.status(402).json({ message: "Payment required before taking this assessment", paymentRequired: true });
+    }
+
     // CFI-BD is scored with the bundled config (previously re-scored on every read
     // from stored answers; answers are no longer stored, so score once here).
     const scoringData = slug === "cfi-bd" ? cfiBdConfig : instrument.data;
@@ -58,10 +66,13 @@ export const submitResponse = async (req: Request, res: Response) => {
       consentAck: !!consentAck,
       consentVersion,
       researchConsent: wantsResearch,
-      paymentStatus: instrument.price > 0 ? "pending" : "free",
+      paymentStatus: isPaid ? "paid" : "free",
+      paymentTranId: payment?.tranId,
       submittedAt: now,
       reportExpiresAt: reportExpiryFrom(now),
     } as any);
+
+    if (payment) await consumePayment(payment, response._id);
 
     await recordConsent({
       serviceType: "test",
@@ -79,7 +90,7 @@ export const submitResponse = async (req: Request, res: Response) => {
       await storeResearchAnswers(String(slug), instrument.version, answers);
     }
 
-    if (response.paymentStatus === "free") {
+    if (response.paymentStatus !== "pending") {
       // Email the same report the candidate sees, as a PDF (Brevo).
       queueReportEmail({
         to: personalInfo?.email,

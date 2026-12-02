@@ -13,6 +13,7 @@ import {
   deleteBooking,
   getAdminOverview,
 } from "../controllers/adminSubmissions.controller";
+import { getPaymentSummary, listPayments } from "../controllers/adminPayments.controller";
 
 /** Public: POST /api/bookings — "Book a session" forms */
 export const bookingPublicRoutes = Router();
@@ -31,6 +32,9 @@ router.patch("/selection/responses/:id/payment", updateSelectionPayment);
 router.get("/intelligence/responses", listIntelligenceResponses);
 router.get("/intelligence/responses/:id", getIntelligenceResponse);
 router.patch("/intelligence/responses/:id/payment", updateIntelligencePayment);
+
+router.get("/payments/summary", getPaymentSummary);
+router.get("/payments", listPayments);
 
 router.get("/bookings", listBookings);
 router.patch("/bookings/:id", updateBooking);

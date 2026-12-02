@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { consumePayment, findUsablePayment, proofFrom } from "../utils/payments";
 
 import cloudinary from "../config/cloudinary";
 import ImageQuiz from "../models/ImageQuiz.model";
@@ -234,7 +235,7 @@ export const getImageQuizDetailsPublic = async (req: Request, res: Response) => 
     const quiz = await ImageQuiz.findOne({
       slug: req.params.slug,
       status: "published",
-    }).select("slug name description coverImage price items");
+    }).select("slug name description coverImage price items ageGroup");
 
     if (!quiz) return res.status(404).json({ message: "পাওয়া যায়নি।" });
 
@@ -244,6 +245,7 @@ export const getImageQuizDetailsPublic = async (req: Request, res: Response) => 
       description: quiz.description,
       coverImage: quiz.coverImage,
       price: quiz.price,
+      ageGroup: quiz.ageGroup,
       itemCount: quiz.items.length,
     });
   } catch (err: any) {
@@ -256,10 +258,17 @@ export const getImageQuizForTaking = async (req: Request, res: Response) => {
     const quiz = await ImageQuiz.findOne({ slug: req.params.slug, status: "published" });
     if (!quiz) return res.status(404).json({ message: "পাওয়া যায়নি।" });
 
+    // Paid test: the questions are sent only with a paid, unused payment.
+    if ((Number(quiz.price) || 0) > 0 && !(await findUsablePayment("iq", String(req.params.slug), proofFrom(req)))) {
+      return res.status(402).json({ message: "পরীক্ষা শুরুর আগে পেমেন্ট সম্পন্ন করুন। (Payment required.)", paymentRequired: true });
+    }
+
     res.json({
       slug: quiz.slug,
       name: quiz.name,
       price: quiz.price,
+      coverImage: quiz.coverImage,
+      ageGroup: quiz.ageGroup,
       items: quiz.items.map((it) => ({
         id: it.id,
         imageUrl: it.imageUrl,
@@ -298,7 +307,12 @@ export const submitImageQuizResponse = async (req: Request, res: Response) => {
     const total = quiz.items.length;
     const percentage = total > 0 ? Math.round((score / total) * 100) : 0;
 
-    const paymentStatus = quiz.price > 0 ? "pending" : "free";
+    const isPaid = (Number(quiz.price) || 0) > 0;
+    const payment = isPaid ? await findUsablePayment("iq", String(slug), proofFrom(req)) : null;
+    if (isPaid && !payment) {
+      return res.status(402).json({ message: "পরীক্ষা জমার আগে পেমেন্ট প্রয়োজন। (Payment required.)", paymentRequired: true });
+    }
+    const paymentStatus = isPaid ? "paid" : "free";
 
     const now = new Date();
     const response: any = await ImageQuizResponse.create({
@@ -310,9 +324,12 @@ export const submitImageQuizResponse = async (req: Request, res: Response) => {
       consentAck: true,
       consentVersion,
       paymentStatus,
+      paymentTranId: payment?.tranId,
       submittedAt: now,
       reportExpiresAt: reportExpiryFrom(now),
     } as any);
+
+    if (payment) await consumePayment(payment, response._id);
 
     await recordConsent({
       serviceType: "iq",
@@ -324,7 +341,7 @@ export const submitImageQuizResponse = async (req: Request, res: Response) => {
       consentVersion,
     });
 
-    if (paymentStatus === "free") {
+    {
       queueReportEmail({
         to: candidateInfo?.email,
         name: candidateInfo?.name,
@@ -335,7 +352,7 @@ export const submitImageQuizResponse = async (req: Request, res: Response) => {
 
     res.status(201).json({
       responseId: response._id,
-      paymentRequired: paymentStatus === "pending",
+      paymentRequired: false,
     });
   } catch (err: any) {
     res.status(500).json({ message: err.message || "জমা দেওয়া যায়নি।" });

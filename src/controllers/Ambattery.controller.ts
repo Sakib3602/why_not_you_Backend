@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { findUsablePayment, proofFrom } from "../utils/payments";
 import AmBattery, { AmForm } from "../models/Ambattery.model ";
 
 
@@ -64,6 +65,23 @@ export const getAmBatteryQuizConfig = async (req: Request, res: Response) => {
 
     // যে ফর্মগুলোতে আসলেই কমপক্ষে ১টা প্রশ্ন আছে, শুধু সেগুলোর মধ্যে থেকেই random assign করি —
     // নাহলে অ্যাডমিন এখনো যেসব ফর্মে প্রশ্ন যোগ করেননি সেগুলো assign হয়ে গিয়ে খালি স্ক্রিন দেখাবে।
+    // Paid battery: questions only with a paid, unused payment.
+    const price = Number(battery.price) || 0;
+    if (price > 0 && !(await findUsablePayment("selection", String(slug), proofFrom(req)))) {
+      return res.status(200).json({
+        slug: battery.slug,
+        name: battery.name,
+        version: battery.version,
+        price,
+        locked: true,
+        assignedForm: null,
+        instruments: battery.config.instruments,
+        items: [],
+        consent: battery.config.consent || null,
+        demographics: battery.config.demographics || [],
+      });
+    }
+
     const formsWithItems = FORMS.filter((f) => allItems.some((it: any) => it.form === f));
 
     if (formsWithItems.length === 0) {
@@ -85,6 +103,8 @@ export const getAmBatteryQuizConfig = async (req: Request, res: Response) => {
       slug: battery.slug,
       name: battery.name,
       version: battery.version,
+      price,
+      locked: false,
       assignedForm,
       instruments: battery.config.instruments,
       items,
