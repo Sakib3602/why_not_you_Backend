@@ -9,7 +9,7 @@ import mongoose, { Document, Schema } from "mongoose";
  * payment unlocks exactly one attempt.
  */
 
-export type PaymentProductType = "test" | "selection" | "iq";
+export type PaymentProductType = "test" | "selection" | "iq" | "custom";
 export type PaymentState = "initiated" | "paid" | "failed" | "cancelled";
 
 export interface IPayment extends Document {
@@ -50,7 +50,7 @@ const paymentSchema = new Schema<IPayment>(
   {
     tranId: { type: String, required: true, unique: true, index: true },
     accessToken: { type: String, required: true, select: false },
-    productType: { type: String, enum: ["test", "selection", "iq"], required: true, index: true },
+    productType: { type: String, enum: ["test", "selection", "iq", "custom"], required: true, index: true },
     productSlug: { type: String, required: true, index: true },
     productName: { type: String, default: "" },
     amount: { type: Number, required: true, min: 0 },

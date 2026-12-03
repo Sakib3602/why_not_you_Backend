@@ -3,9 +3,10 @@ import Payment, { IPayment, PaymentProductType } from "../models/payment.model";
 import Instrument from "../models/instrument.model";
 import AmBattery from "../models/Ambattery.model ";
 import ImageQuiz from "../models/ImageQuiz.model";
+import ComingSoonAssessment from "../models/ComingSoonAssessment.model";
 import { validatePayment, ValidationResult } from "./sslcommerz";
 
-export const PRODUCT_TYPES: PaymentProductType[] = ["test", "selection", "iq"];
+export const PRODUCT_TYPES: PaymentProductType[] = ["test", "selection", "iq", "custom"];
 
 export interface ProductInfo {
   type: PaymentProductType;
@@ -26,6 +27,10 @@ export async function findProduct(type: PaymentProductType, slug: string): Promi
   if (type === "selection") {
     const b: any = await AmBattery.findOne({ slug, status: "published" }).select("slug name price").lean();
     return b ? { type, slug, name: nameOf(b.name, slug), price: Number(b.price) || 0, category: "Selection assessment" } : null;
+  }
+  if (type === "custom") {
+    const c: any = await ComingSoonAssessment.findOne({ slug, status: "published" }).select("slug name price").lean();
+    return c ? { type, slug, name: nameOf(c.name, slug), price: Number(c.price) || 0, category: "Online assessment" } : null;
   }
   const q: any = await ImageQuiz.findOne({ slug, status: "published" }).select("slug name price").lean();
   return q ? { type, slug, name: nameOf(q.name, slug), price: Number(q.price) || 0, category: "Intelligence assessment" } : null;

@@ -10,6 +10,7 @@ export type ConsentServiceType =
   | "test"
   | "selection"
   | "iq"
+  | "custom"
   | "counselling"
   | "art_therapy"
   | "workshop";
@@ -36,7 +37,7 @@ const consentSchema = new Schema<IConsent>(
   {
     serviceType: {
       type: String,
-      enum: ["account", "test", "selection", "iq", "counselling", "art_therapy", "workshop"],
+      enum: ["account", "test", "selection", "iq", "custom", "counselling", "art_therapy", "workshop"],
       required: true,
     },
     serviceId: { type: String },

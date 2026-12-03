@@ -2,6 +2,7 @@ import type { Model } from "mongoose";
 import ResponseModel from "../models/response.model";
 import AmResponse from "../models/Amresponse.model";
 import ImageQuizResponse from "../models/ImageQuizResponse.model";
+import CustomResponse from "../models/CustomResponse.model";
 import { REPORT_RETENTION_MS } from "./consent";
 import { purgeExpiredReportImages } from "./reportMailer";
 
@@ -14,7 +15,7 @@ import { purgeExpiredReportImages } from "./reportMailer";
  * Older documents written before `reportExpiresAt` existed fall back to
  * createdAt + 1 year.
  */
-async function purge(model: Model<any>, infoField: "personalInfo" | "candidateInfo") {
+async function purge(model: Model<any>, infoField: "personalInfo" | "candidateInfo" | "participantInfo") {
   const now = new Date();
   const cutoff = new Date(now.getTime() - REPORT_RETENTION_MS);
   const result = await model.updateMany(
@@ -44,13 +45,14 @@ async function purge(model: Model<any>, infoField: "personalInfo" | "candidateIn
 }
 
 export async function purgeExpiredReports() {
-  const [tests, selection, iq] = await Promise.all([
+  const [tests, selection, iq, custom] = await Promise.all([
     purge(ResponseModel, "personalInfo"),
     purge(AmResponse, "candidateInfo"),
     purge(ImageQuizResponse, "candidateInfo"),
+    purge(CustomResponse, "participantInfo"),
   ]);
-  if (tests + selection + iq > 0) {
-    console.log(`[retention] Deleted expired reports — tests: ${tests}, selection: ${selection}, iq: ${iq}`);
+  if (tests + selection + iq + custom > 0) {
+    console.log(`[retention] Deleted expired reports — tests: ${tests}, selection: ${selection}, iq: ${iq}, custom: ${custom}`);
   }
 }
 

@@ -13,7 +13,7 @@ const app = express();
 
 app.use(
   cors({
-    origin: ["http://localhost:5173", "https://whynotyoupsy.com"], 
+    origin: ["http://localhost:5173", "https://whynotyoupsy.com", "https://www.whynotyoupsy.com"], 
     credentials: true, 
   })
 );
