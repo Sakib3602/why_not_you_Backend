@@ -284,6 +284,9 @@ export const submitResponse = async (req: Request, res: Response) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(info.email || "")) {
       return res.status(400).json({ message: "সঠিক ইমেইল দিন। (A valid email is required.)" });
     }
+    if (!info.name || !info.age || !info.gender) {
+      return res.status(400).json({ message: "নাম, বয়স ও লিঙ্গ আবশ্যক। (Name, age range and gender are required.)" });
+    }
 
     const scored = scoreCustomAssessment(doc, answers || {});
     if (scored.error) return res.status(400).json({ message: scored.error });
