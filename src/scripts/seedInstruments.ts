@@ -39,21 +39,21 @@ async function seed() {
         slug: "pcs-bd",
         scoringType: "domain_pomp_composite",
         price: 200,
-        coverImage: "https://res.cloudinary.com/wnbhqu1g/image/upload/v1796185586/WhatsApp_Image_2026-11-09_at_12.08.47_AM.jpg",
+        coverImage: "https://res.cloudinary.com/dpwuivub7/image/upload/v1796459931/fc1df6ae-b837-48c1-b4ed-b71c9a62e4b2_t8tq2t.jpg",
       },
       {
         file: "rrs-24.config.json",
         slug: "rrs-24",
         scoringType: "domain_mean_average",
         price: 200,
-        coverImage: "https://res.cloudinary.com/wnbhqu1g/image/upload/v1796185594/WhatsApp_Image_2026-11-08_at_11.49.14_PM.jpg",
+        coverImage: "https://res.cloudinary.com/dpwuivub7/image/upload/v1796459929/fc160eca-3376-47db-9985-08f45190b44b_rgkm0y.jpg",
       },
       {
         file: "mcrrs-bd.config.json",
         slug: "mcrrs-bd",
         scoringType: "mcrrs_triage",
         price: 200,
-        coverImage: "https://res.cloudinary.com/wnbhqu1g/image/upload/v1796185579/WhatsApp_Image_2026-11-09_at_12.08.48_AM.jpg",
+        coverImage: "https://res.cloudinary.com/dpwuivub7/image/upload/v1796459927/3381a35a-cdde-4c7b-8a53-685625289a5e_lpvwkg.jpg",
       },
     ];
 
