@@ -18,7 +18,8 @@ app.use(
   })
 );
 
-app.use(express.json());
+// Default limit is 100kb — bilingual assessment questions/scoring/results exceed that (413).
+app.use(express.json({ limit: "10mb" }));
 app.use(cookieParser());
 
 
@@ -40,3 +41,4 @@ app.use("/api/payments", paymentRoutes);
 app.use("/api/admin", adminSubmissionRoutes);
 
 export default app;
+
