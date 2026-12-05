@@ -13,21 +13,49 @@ export type CustomPaymentStatus = "free" | "paid";
 
 export interface ScoredBand {
   label: Bilingual;
+  /** Interpretation */
   description?: Bilingual;
+  suggestions?: Bilingual;
+  colour?: "green" | "yellow" | "red";
 }
 
 export interface CategoryResult {
   id: string;
   name: Bilingual;
   description?: Bilingual;
+  includeInTotal?: boolean;
+  /** As shown: raw (sum or average) or percentage. */
   score: number;
+  min?: number;
+  max: number;
+  /** Position in the possible range, 0–100 (for the chart). */
+  percentage: number;
+  questionCount: number;
+  band?: ScoredBand | null;
+}
+
+export interface TotalResult {
+  score: number;
+  min: number;
   max: number;
   percentage: number;
   questionCount: number;
   band?: ScoredBand | null;
 }
 
+/**
+ * format 2 = scored by the 5-page panel. Reports from before it have only
+ * total / max / percentage / band / categories (4 buttons, sums).
+ */
 export interface CustomComputedResult {
+  format?: 2;
+  scalePoints?: number;
+  hasSubscales?: boolean;
+  display?: "raw" | "percentage";
+  subscaleMethod?: "sum" | "average";
+  totalMethod?: "sum" | "average";
+  showTotal?: boolean;
+  totalScore?: TotalResult | null;
   total: number;
   max: number;
   percentage: number;
@@ -38,6 +66,13 @@ export interface CustomComputedResult {
 export interface ICustomResponse extends Document {
   assessmentSlug: string;
   assessmentName: Bilingual;
+  /** Scale version this report was scored with (later edits never change it). */
+  assessmentVersion?: number;
+  /** Full description at submit time: the report's introduction page. */
+  introduction?: Bilingual;
+  reportNo?: string;
+  /** Admin's free test run: not counted with real submissions. */
+  isTest?: boolean;
   coverImage?: string;
   author?: AuthorCredit;
   lang: "bn" | "en";
@@ -59,6 +94,10 @@ const customResponseSchema = new Schema<ICustomResponse>(
   {
     assessmentSlug: { type: String, required: true, index: true },
     assessmentName: { type: Schema.Types.Mixed },
+    assessmentVersion: { type: Number },
+    introduction: { type: Schema.Types.Mixed },
+    reportNo: { type: String, index: true },
+    isTest: { type: Boolean, default: false, index: true },
     coverImage: { type: String },
     author: { type: Schema.Types.Mixed },
     lang: { type: String, enum: ["bn", "en"], default: "bn" },

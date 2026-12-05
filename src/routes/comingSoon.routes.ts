@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
 
-import { isAdmin } from "../middleware/auth.middleware";
+import { isAdmin, isAssessmentEditor } from "../middleware/auth.middleware";
 import comingSoonUpload from "../middleware/comingSoonUpload.middleware";
 import {
   listPublished,
@@ -12,8 +12,11 @@ import {
   getAdmin,
   createAssessment,
   updateMeta,
-  updateContent,
+  updateQuestions,
+  updateScoring,
+  updateResults,
   setStatus,
+  duplicateAssessment,
   deleteAssessment,
   listResponsesAdmin,
   resendEmailAdmin,
@@ -34,18 +37,22 @@ const coverUpload = (req: Request, res: Response, next: NextFunction) => {
   });
 };
 
-/* Admin — registered before "/:slug" so "/admin" is never read as a slug */
-router.get("/admin", isAdmin, listAdmin);
+/* Admin (or the assessment-only login) — registered before "/:slug" so "/admin" is never read as a slug */
+router.get("/admin", isAssessmentEditor, listAdmin);
+// Respondents' details: main admin only (the assessment-only login never sees them).
 router.post("/admin/responses/:responseId/resend-email", isAdmin, resendEmailAdmin);
-router.get("/admin/:slug", isAdmin, getAdmin);
-router.post("/admin", isAdmin, coverUpload, createAssessment);
-router.patch("/admin/:slug", isAdmin, coverUpload, updateMeta);
-router.put("/admin/:slug/content", isAdmin, updateContent);
-router.patch("/admin/:slug/status", isAdmin, setStatus);
-router.delete("/admin/:slug", isAdmin, deleteAssessment);
+router.get("/admin/:slug", isAssessmentEditor, getAdmin);
+router.post("/admin", isAssessmentEditor, coverUpload, createAssessment);
+router.patch("/admin/:slug", isAssessmentEditor, coverUpload, updateMeta);
+router.put("/admin/:slug/questions", isAssessmentEditor, updateQuestions);
+router.put("/admin/:slug/scoring", isAssessmentEditor, updateScoring);
+router.put("/admin/:slug/results", isAssessmentEditor, updateResults);
+router.patch("/admin/:slug/status", isAssessmentEditor, setStatus);
+router.post("/admin/:slug/duplicate", isAssessmentEditor, duplicateAssessment);
+router.delete("/admin/:slug", isAssessmentEditor, deleteAssessment);
 router.get("/admin/:slug/responses", isAdmin, listResponsesAdmin);
 
-/* Public — admin-built assessments on the Online Assessment page */
+/* Public — admin-built assessments on the Online Assessment page. ?test=1 from a signed-in admin = free test run (drafts too). */
 router.get("/", listPublished);
 router.get("/result/:responseId", getResult);
 router.get("/:slug", getDetailsPublic);
