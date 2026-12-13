@@ -8,7 +8,8 @@ export interface ImageQuizItem {
   imagePublicId?: string; 
   optionsCount: number; 
   correctOptionId: string;
-  note_bn?: string; 
+  note_bn?: string;
+  note_en?: string;
 }
 
 export type AgeGroup = "5-8" | "9-12" | "13-17" | "18-29" | "30+";
@@ -32,6 +33,7 @@ const imageQuizItemSchema = new Schema<ImageQuizItem>(
     optionsCount: { type: Number, required: true, min: 2, max: 8 },
     correctOptionId: { type: String, required: true },
     note_bn: { type: String },
+    note_en: { type: String },
   },
   { _id: false }
 );

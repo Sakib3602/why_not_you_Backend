@@ -13,16 +13,36 @@ function nextItemId(existingCount: number) {
   return `Q${existingCount + 1}`;
 }
 
+/** Clean { bn, en } text from the admin; an empty side is dropped so it reads as "not added yet". */
+function bilingual(v: any): { bn: string; en?: string } | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const bn = typeof v.bn === "string" ? v.bn.trim() : "";
+  const en = typeof v.en === "string" ? v.en.trim() : "";
+  if (!bn && !en) return undefined;
+  return en ? { bn, en } : { bn };
+}
+
+function cleanPrice(v: any): number | null {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+}
+
 /* ==================================================================
    ADMIN
    ================================================================== */
 
 export const createImageQuiz = async (req: Request, res: Response) => {
   try {
-    const { slug, name, description, coverImage, price } = req.body;
+    const { slug, coverImage } = req.body;
+    const name = bilingual(req.body.name);
+    const description = bilingual(req.body.description);
+    const price = cleanPrice(req.body.price ?? 0);
 
-    if (!slug || !name?.bn) {
-      return res.status(400).json({ message: "Slug ও নাম (বাংলা) আবশ্যক।" });
+    if (!slug || !name) {
+      return res.status(400).json({ message: "Slug এবং অন্তত একটি ভাষায় নাম আবশ্যক। (Slug and a name in at least one language are required.)" });
+    }
+    if (price === null) {
+      return res.status(400).json({ message: "মূল্য ০ বা তার বেশি হতে হবে। (Price must be 0 or more.)" });
     }
 
     const exists = await ImageQuiz.findOne({ slug });
@@ -35,7 +55,7 @@ export const createImageQuiz = async (req: Request, res: Response) => {
       name,
       description,
       coverImage,
-      price: Number(price) || 0,
+      price,
       ageGroup: req.body.ageGroup || null,
       status: "draft",
       items: [],
@@ -78,6 +98,21 @@ export const updateImageQuizMeta = async (req: Request, res: Response) => {
       if (req.body[key] !== undefined) {
         if (key === "ageGroup" && (!req.body[key] || req.body[key] === "none" || req.body[key] === "null")) {
           unset["ageGroup"] = 1;
+        } else if (key === "name") {
+          const name = bilingual(req.body.name);
+          if (!name) return res.status(400).json({ message: "অন্তত একটি ভাষায় নাম দিন। (A name in at least one language is required.)" });
+          update.name = name;
+        } else if (key === "description") {
+          const description = bilingual(req.body.description);
+          if (description) update.description = description;
+          else unset.description = 1;
+        } else if (key === "price") {
+          const price = cleanPrice(req.body.price);
+          if (price === null) return res.status(400).json({ message: "মূল্য ০ বা তার বেশি হতে হবে। (Price must be 0 or more.)" });
+          update.price = price;
+        } else if (key === "status") {
+          if (!["draft", "published"].includes(req.body.status)) return res.status(400).json({ message: "Invalid status" });
+          update.status = req.body.status;
         } else {
           update[key] = req.body[key];
         }
@@ -115,11 +150,11 @@ export const deleteImageQuiz = async (req: Request, res: Response) => {
   }
 };
 
-// multipart/form-data: image (file), optionsCount, correctOptionId, note_bn?
+// multipart/form-data: image (file), optionsCount, correctOptionId, note_bn?, note_en?
 export const addImageQuizItem = async (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
-    const { optionsCount, correctOptionId, note_bn } = req.body;
+    const { optionsCount, correctOptionId, note_bn, note_en } = req.body;
     const file = req.file as (Express.Multer.File & { path: string; filename: string }) | undefined;
 
     if (!file) return res.status(400).json({ message: "প্রশ্নের ছবি আবশ্যক।" });
@@ -147,7 +182,8 @@ export const addImageQuizItem = async (req: Request, res: Response) => {
       imagePublicId: file.filename,
       optionsCount: count,
       correctOptionId,
-      note_bn: note_bn || undefined,
+      note_bn: String(note_bn || "").trim() || undefined,
+      note_en: String(note_en || "").trim() || undefined,
     });
 
     await quiz.save();
@@ -157,11 +193,12 @@ export const addImageQuizItem = async (req: Request, res: Response) => {
   }
 };
 
-// multipart/form-data: image (file, optional — না দিলে পুরনো ছবিই থাকবে), optionsCount, correctOptionId, note_bn?
+// multipart/form-data: image (file, optional — না দিলে পুরনো ছবিই থাকবে), optionsCount, correctOptionId, note_bn?, note_en?
+// A note sent empty is cleared; a note not sent is kept.
 export const updateImageQuizItem = async (req: Request, res: Response) => {
   try {
     const { slug, itemId } = req.params;
-    const { optionsCount, correctOptionId, note_bn } = req.body;
+    const { optionsCount, correctOptionId, note_bn, note_en } = req.body;
     const file = req.file as (Express.Multer.File & { path: string; filename: string }) | undefined;
 
     const quiz = await ImageQuiz.findOne({ slug });
@@ -179,7 +216,9 @@ export const updateImageQuizItem = async (req: Request, res: Response) => {
 
     item.optionsCount = nextOptionsCount;
     item.correctOptionId = nextCorrectOptionId;
-    if (note_bn !== undefined) item.note_bn = note_bn || undefined;
+    if (note_bn !== undefined) item.note_bn = String(note_bn).trim() || undefined;
+    if (note_en !== undefined) item.note_en = String(note_en).trim() || undefined;
+    quiz.markModified("items");
 
     if (file) {
       if (item.imagePublicId) {
@@ -377,8 +416,8 @@ export const getImageQuizResult = async (req: Request, res: Response) => {
 
     const quiz = await ImageQuiz.findOne({ slug: response.quizSlug }).select("name items");
 
-    const noteMap: Record<string, string | undefined> = {};
-    quiz?.items.forEach((it) => (noteMap[it.id] = it.note_bn));
+    const noteMap: Record<string, { bn?: string; en?: string }> = {};
+    quiz?.items.forEach((it) => (noteMap[it.id] = { bn: it.note_bn, en: it.note_en }));
 
     res.json({
       paymentRequired: false,
@@ -388,7 +427,8 @@ export const getImageQuizResult = async (req: Request, res: Response) => {
         ...response.computedResult,
         details: response.computedResult?.details.map((d) => ({
           ...d,
-          note_bn: noteMap[d.itemId],
+          note_bn: noteMap[d.itemId]?.bn,
+          note_en: noteMap[d.itemId]?.en,
         })),
       },
     });

@@ -16,23 +16,22 @@ import {
   getImageQuizResult,
 } from "../controllers/imageQuiz.controller";
 import upload from "../middleware/imageUpload.middleware";
+import { isAdmin } from "../middleware/auth.middleware";
 
 const router = Router();
 
 /* ---------------------------------------------------------------
    Admin routes
-   ⚠ TODO: এখানে আপনার existing admin-auth middleware বসিয়ে দিন
-   (যেমন: router.use(requireAdmin) — যেটা AmBattery admin route এ ব্যবহার করছেন সেটাই)
    --------------------------------------------------------------- */
-router.post("/admin", createImageQuiz);
-router.get("/admin", listImageQuizzesAdmin);
-router.get("/admin/:slug", getImageQuizAdmin);
-router.patch("/admin/:slug", updateImageQuizMeta);
-router.delete("/admin/:slug", deleteImageQuiz);
+router.post("/admin", isAdmin, createImageQuiz);
+router.get("/admin", isAdmin, listImageQuizzesAdmin);
+router.get("/admin/:slug", isAdmin, getImageQuizAdmin);
+router.patch("/admin/:slug", isAdmin, updateImageQuizMeta);
+router.delete("/admin/:slug", isAdmin, deleteImageQuiz);
 
-router.post("/admin/:slug/items", upload.single("image"), addImageQuizItem);
-router.put("/admin/:slug/items/:itemId", upload.single("image"), updateImageQuizItem);
-router.delete("/admin/:slug/items/:itemId", deleteImageQuizItem);
+router.post("/admin/:slug/items", isAdmin, upload.single("image"), addImageQuizItem);
+router.put("/admin/:slug/items/:itemId", isAdmin, upload.single("image"), updateImageQuizItem);
+router.delete("/admin/:slug/items/:itemId", isAdmin, deleteImageQuizItem);
 
 /* ---------------------------------------------------------------
    Public routes
