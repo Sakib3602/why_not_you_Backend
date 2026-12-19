@@ -65,6 +65,12 @@ export const initPayment = async (req: Request, res: Response) => {
     const product = await findProduct(productType as PaymentProductType, slug);
     if (!product) return res.status(404).json({ success: false, message: "Assessment not found" });
     if (product.price <= 0) return res.status(400).json({ success: false, message: "This assessment is free; no payment is needed." });
+    if (!product.ready) {
+      return res.status(400).json({
+        success: false,
+        message: "এই মূল্যায়নে এখনো প্রশ্ন যোগ করা হয়নি, তাই পেমেন্ট চালু নেই। (This assessment has no questions yet, so payment is not open.)",
+      });
+    }
 
     const tranId = newTranId();
     const token = newAccessToken();

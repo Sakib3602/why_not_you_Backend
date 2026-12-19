@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { consumePayment, findUsablePayment, proofFrom } from "../utils/payments";
+import { NO_QUESTIONS_ERROR, PRICE_ERROR, consumePayment, findUsablePayment, parsePrice, proofFrom } from "../utils/payments";
 
 import cloudinary from "../config/cloudinary";
 import ImageQuiz from "../models/ImageQuiz.model";
@@ -22,11 +22,6 @@ function bilingual(v: any): { bn: string; en?: string } | undefined {
   return en ? { bn, en } : { bn };
 }
 
-function cleanPrice(v: any): number | null {
-  const n = Number(v);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
-}
-
 /* ==================================================================
    ADMIN
    ================================================================== */
@@ -36,13 +31,13 @@ export const createImageQuiz = async (req: Request, res: Response) => {
     const { slug, coverImage } = req.body;
     const name = bilingual(req.body.name);
     const description = bilingual(req.body.description);
-    const price = cleanPrice(req.body.price ?? 0);
+    const price = parsePrice(req.body.price ?? 0);
 
     if (!slug || !name) {
       return res.status(400).json({ message: "Slug এবং অন্তত একটি ভাষায় নাম আবশ্যক। (Slug and a name in at least one language are required.)" });
     }
     if (price === null) {
-      return res.status(400).json({ message: "মূল্য ০ বা তার বেশি হতে হবে। (Price must be 0 or more.)" });
+      return res.status(400).json({ message: PRICE_ERROR });
     }
 
     const exists = await ImageQuiz.findOne({ slug });
@@ -107,11 +102,15 @@ export const updateImageQuizMeta = async (req: Request, res: Response) => {
           if (description) update.description = description;
           else unset.description = 1;
         } else if (key === "price") {
-          const price = cleanPrice(req.body.price);
-          if (price === null) return res.status(400).json({ message: "মূল্য ০ বা তার বেশি হতে হবে। (Price must be 0 or more.)" });
+          const price = parsePrice(req.body.price);
+          if (price === null) return res.status(400).json({ message: PRICE_ERROR });
           update.price = price;
         } else if (key === "status") {
           if (!["draft", "published"].includes(req.body.status)) return res.status(400).json({ message: "Invalid status" });
+          if (req.body.status === "published") {
+            const current = await ImageQuiz.findOne({ slug }).select("items.id");
+            if (current && !current.items.length) return res.status(400).json({ message: NO_QUESTIONS_ERROR });
+          }
           update.status = req.body.status;
         } else {
           update[key] = req.body[key];

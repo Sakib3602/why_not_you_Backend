@@ -8,12 +8,32 @@ import { validatePayment, ValidationResult } from "./sslcommerz";
 
 export const PRODUCT_TYPES: PaymentProductType[] = ["test", "selection", "iq", "custom"];
 
+/** SSLCOMMERZ refuses amounts outside this range (BDT). */
+const MIN_PRICE = 10;
+const MAX_PRICE = 500000;
+export const PRICE_ERROR = "মূল্য ০ (বিনামূল্যে) অথবা ৳১০ থেকে ৳৫,০০,০০০ এর মধ্যে হতে হবে। (Price must be 0 (free) or between ৳10 and ৳500,000.)";
+
+/** A price an admin may set, rounded to whole taka; null when the gateway could not charge it. */
+export function parsePrice(v: unknown): number | null {
+  if (typeof v !== "number" && (typeof v !== "string" || !v.trim())) return null;
+  const n = Math.round(Number(v));
+  return n === 0 || (n >= MIN_PRICE && n <= MAX_PRICE) ? Math.abs(n) : null;
+}
+
+export const NO_QUESTIONS_ERROR = "প্রকাশ করার আগে অন্তত একটি প্রশ্ন যোগ করুন। (Add at least one question before publishing.)";
+
+/** Selection batteries serve one of the forms A/B/C, so only items on those forms count. */
+export const selectionHasQuestions = (config: any): boolean =>
+  Array.isArray(config?.items) && config.items.some((it: any) => ["A", "B", "C"].includes(it?.form));
+
 export interface ProductInfo {
   type: PaymentProductType;
   slug: string;
   name: string;
   price: number;
   category: string;
+  /** False when there are no questions to open, so nobody pays for an empty assessment. */
+  ready: boolean;
 }
 
 const nameOf = (n: any, fallback: string) => n?.en || n?.bn || fallback;
@@ -22,18 +42,18 @@ const nameOf = (n: any, fallback: string) => n?.en || n?.bn || fallback;
 export async function findProduct(type: PaymentProductType, slug: string): Promise<ProductInfo | null> {
   if (type === "test") {
     const i: any = await Instrument.findOne({ instrumentSlug: slug, isActive: true }).select("instrumentSlug instrumentName price").lean();
-    return i ? { type, slug, name: nameOf(i.instrumentName, slug), price: Number(i.price) || 0, category: "Psychological assessment" } : null;
+    return i ? { type, slug, name: nameOf(i.instrumentName, slug), price: Number(i.price) || 0, category: "Psychological assessment", ready: true } : null;
   }
   if (type === "selection") {
-    const b: any = await AmBattery.findOne({ slug, status: "published" }).select("slug name price").lean();
-    return b ? { type, slug, name: nameOf(b.name, slug), price: Number(b.price) || 0, category: "Selection assessment" } : null;
+    const b: any = await AmBattery.findOne({ slug, status: "published" }).select("slug name price config.items.form").lean();
+    return b ? { type, slug, name: nameOf(b.name, slug), price: Number(b.price) || 0, category: "Selection assessment", ready: selectionHasQuestions(b.config) } : null;
   }
   if (type === "custom") {
     const c: any = await ComingSoonAssessment.findOne({ slug, status: "published" }).select("slug name price").lean();
-    return c ? { type, slug, name: nameOf(c.name, slug), price: Number(c.price) || 0, category: "Online assessment" } : null;
+    return c ? { type, slug, name: nameOf(c.name, slug), price: Number(c.price) || 0, category: "Online assessment", ready: true } : null;
   }
-  const q: any = await ImageQuiz.findOne({ slug, status: "published" }).select("slug name price").lean();
-  return q ? { type, slug, name: nameOf(q.name, slug), price: Number(q.price) || 0, category: "Intelligence assessment" } : null;
+  const q: any = await ImageQuiz.findOne({ slug, status: "published" }).select("slug name price items.id").lean();
+  return q ? { type, slug, name: nameOf(q.name, slug), price: Number(q.price) || 0, category: "Intelligence assessment", ready: (q.items?.length || 0) > 0 } : null;
 }
 
 export const newTranId = () => `WNY${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(4).toString("hex").toUpperCase()}`;

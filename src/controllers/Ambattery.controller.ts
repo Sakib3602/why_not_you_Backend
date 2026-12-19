@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { findUsablePayment, proofFrom } from "../utils/payments";
+import { NO_QUESTIONS_ERROR, PRICE_ERROR, findUsablePayment, parsePrice, proofFrom, selectionHasQuestions } from "../utils/payments";
 import AmBattery, { AmForm } from "../models/Ambattery.model ";
 
 
@@ -151,7 +151,12 @@ export const getAmBatteryAdmin = async (req: Request, res: Response) => {
 
 export const createAmBattery = async (req: Request, res: Response) => {
   try {
-    const battery = await AmBattery.create(req.body);
+    const price = parsePrice(req.body.price ?? 0);
+    if (price === null) return res.status(400).json({ message: PRICE_ERROR });
+    if (req.body.status === "published" && !selectionHasQuestions(req.body.config)) {
+      return res.status(400).json({ message: NO_QUESTIONS_ERROR });
+    }
+    const battery = await AmBattery.create({ ...req.body, price });
     return res.status(201).json({ message: "Battery created", battery });
   } catch (error: any) {
     return res.status(400).json({ message: error.message || "Invalid battery data" });
@@ -161,9 +166,19 @@ export const createAmBattery = async (req: Request, res: Response) => {
 export const updateAmBattery = async (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
+    const update = { ...req.body };
+    if (update.price !== undefined) {
+      const price = parsePrice(update.price);
+      if (price === null) return res.status(400).json({ message: PRICE_ERROR });
+      update.price = price;
+    }
+    if (update.status === "published") {
+      const config = update.config ?? (await AmBattery.findOne({ slug }))?.config;
+      if (config && !selectionHasQuestions(config)) return res.status(400).json({ message: NO_QUESTIONS_ERROR });
+    }
     const updated = await AmBattery.findOneAndUpdate(
       { slug },
-      { $set: req.body },
+      { $set: update },
       { new: true, runValidators: true }
     );
     if (!updated) return res.status(404).json({ message: "Battery not found" });
@@ -181,6 +196,10 @@ export const setAmBatteryStatus = async (req: Request, res: Response) => {
     if (!["draft", "published"].includes(status)) {
       return res.status(400).json({ message: "status must be 'draft' or 'published'" });
     }
+    if (status === "published") {
+      const current = await AmBattery.findOne({ slug });
+      if (current && !selectionHasQuestions(current.config)) return res.status(400).json({ message: NO_QUESTIONS_ERROR });
+    }
     const battery = await AmBattery.findOneAndUpdate(
       { slug },
       { $set: { status } },
@@ -197,10 +216,8 @@ export const setAmBatteryStatus = async (req: Request, res: Response) => {
 export const setAmBatteryPrice = async (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
-    const { price } = req.body;
-    if (typeof price !== "number" || price < 0) {
-      return res.status(400).json({ message: "price must be a non-negative number" });
-    }
+    const price = parsePrice(req.body.price);
+    if (price === null) return res.status(400).json({ message: PRICE_ERROR });
     const battery = await AmBattery.findOneAndUpdate(
       { slug },
       { $set: { price } },

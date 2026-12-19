@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import ResponseModel from "../models/response.model";
 import Instrument from "../models/instrument.model";
+import { PRICE_ERROR, parsePrice } from "../utils/payments";
 
 /**
  * GET /api/admin/dashboard/stats
@@ -238,7 +239,11 @@ export const updateInstrumentAdmin = async (req: Request, res: Response) => {
 
     const updateFields: Record<string, any> = {};
     if (typeof coverImage === "string") updateFields.coverImage = coverImage.trim();
-    if (price !== undefined) updateFields.price = Number(price);
+    if (price !== undefined) {
+      const p = parsePrice(price);
+      if (p === null) return res.status(400).json({ success: false, message: PRICE_ERROR });
+      updateFields.price = p;
+    }
     if (isActive !== undefined) updateFields.isActive = Boolean(isActive);
 
     const updated = await Instrument.findOneAndUpdate(

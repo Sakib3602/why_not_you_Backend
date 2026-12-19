@@ -22,7 +22,7 @@ import {
   scoreCustomAssessment,
   type NormalizedScale,
 } from "../utils/scoring/customScoring";
-import { consumePayment, findUsablePayment, proofFrom } from "../utils/payments";
+import { PRICE_ERROR, consumePayment, findUsablePayment, parsePrice, proofFrom } from "../utils/payments";
 import { optionalUserId, recordConsent, reportExpiryFrom } from "../utils/consent";
 import { queueReportEmail, sendReportEmail } from "../utils/reportMailer";
 
@@ -189,9 +189,9 @@ function applyMeta(row: IComingSoonAssessment, body: any): string | undefined {
     }
   }
   if (price !== undefined) {
-    const p = Number(price);
-    if (!Number.isFinite(p) || p < 0) return "দাম ০ বা তার বেশি হতে হবে। (Price must be 0 or more.)";
-    row.price = Math.round(p);
+    const p = parsePrice(price);
+    if (p === null) return PRICE_ERROR;
+    row.price = p;
   }
   if (timeMinutes !== undefined) {
     const t = Number(timeMinutes);
